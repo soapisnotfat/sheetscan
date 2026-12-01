@@ -380,6 +380,9 @@ def _padding_rest(measure):
                                and not n.get('id') for n in notes) and all(n.tag in ('note', 'backup') for n in measure)
 
 
+_MULTIREST_MARKERS = 'attributes/measure-style/multiple-rest'
+
+
 def repair_rest_count(score, note_id, count):
     """Resize only a verified expanded multirest; never remove sounding measures."""
     if not 2 <= count <= 256:
@@ -389,9 +392,14 @@ def repair_rest_count(score, note_id, count):
         for index, measure in enumerate(measures):
             if not any(n.get('id') == note_id for n in measure.findall('note')):
                 continue
-            multiple = measure.find('attributes/measure-style/multiple-rest')
-            if multiple is None:
+            markers = measure.findall(_MULTIREST_MARKERS)
+            if len(markers) > 1:
+                # The most recent marker controls generated padding. Earlier
+                # markers may include adjacent written rests in their span.
+                return None
+            if not markers:
                 raise ValueError('Multirest source marker is missing')
+            multiple = markers[0]
             previous = int(multiple.text)
             padding = measures[index+1:index+previous]
             if len(padding) != previous-1 or not all(_padding_rest(m) for m in padding):
@@ -493,6 +501,8 @@ def repair_rest_counts_xml(text, changes_json):
         if source and source.get('count') == 1 and source.get('symbolicStyle'):
             _promote_symbolic_rest(score, source)
         fixed = repair_rest_count(score, change['sourceId'], int(change['count']))
+        if fixed is None:
+            continue
         delta = fixed['count']-fixed['previous']
         for entry in (audit.get('printedMeters', []) + audit.get('changes', []) + audit.get('conflicts', [])
                       + audit.get('repeatLocationChanges', []) + audit.get('printedRepeatChanges', [])
@@ -934,8 +944,9 @@ def _read_page(path):
     rests, rest_changes = [], []
     for record in _rest_records:
         measure = parents.get(record['attributes'])
-        notes = measure.findall('note') if measure is not None else []
-        note = next((n for n in notes if n.find('rest') is not None), None)
+        if measure is None or len(measure.findall(_MULTIREST_MARKERS)) != 1:
+            continue
+        note = next((n for n in measure.findall('note') if n.find('rest') is not None), None)
         if note is None:
             continue
         symbol = record['symbol']

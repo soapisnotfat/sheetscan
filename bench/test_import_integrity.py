@@ -247,6 +247,43 @@ class IntegrityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'non-rest'):
             pipeline.repair_rest_count(root,'rest-p0-100-100',2)
 
+    def test_conflicting_multirests_do_not_delete_written_rest_bars(self):
+        generator = pipeline.music_xml_generator
+        symbol = pipeline.vocabulary.EncodedSymbol
+        first = symbol('rest_4m', position='upper')
+        first.image_coordinates = (100, 100)
+        second = symbol('rest_2m', position='upper')
+        second.image_coordinates = (200, 100)
+        written_rest = symbol('measureRest', position='upper')
+        barline = symbol('barline')
+        tokens = [first, symbol('clef_G2', position='upper'), second, barline,
+                  written_rest, barline, written_rest, barline,
+                  symbol('note_1', 'C5', '_', '_', '_', 'upper')]
+        root = ET.fromstring('<score-partwise><identification><miscellaneous>'
+                             '<miscellaneous-field name="numeric-sources"/>'
+                             '<miscellaneous-field name="conversion-audit">{}</miscellaneous-field>'
+                             '</miscellaneous></identification><part id="P1"/></score-partwise>')
+        with patch.object(pipeline, '_rest_records', []), patch.object(pipeline, '_page', 0), patch.object(pipeline, '_notes', 0):
+            measures = generator.build_measures(generator.XmlGeneratorArguments(), tokens, True)
+            root.find('part').extend(measures)
+            self.assertEqual([mark.text for mark in measures[0].findall('attributes/measure-style/multiple-rest')], ['4', '2'])
+            self.assertEqual(len(measures), 5)
+            # The generator inserted a single padding bar for the last marker.
+            # The next two id-less rests are standalone measures from the tokens.
+            note = measures[0].find('note/rest/..')
+            for record in pipeline._rest_records:
+                pipeline._build_note_id(note, record['symbol'])
+            source_id = note.get('id')
+        root.find('.//miscellaneous-field[@name="numeric-sources"]').text = json.dumps(
+            [{'sourceId': source_id, 'count': 2}])
+        pipeline._order_children(root)
+        before = ET.tostring(root)
+        # The browser proposes the correction because the source record says 2.
+        self.assertIsNone(pipeline.repair_rest_count(root, source_id, 3))
+        self.assertEqual(ET.tostring(root), before)
+        repaired = pipeline.repair_rest_counts_xml(before, json.dumps([{'sourceId': source_id, 'count': 3}]))
+        self.assertEqual(ET.tostring(ET.fromstring(repaired)), before)
+
     def test_multirest_review_candidates_follow_renumbered_measures(self):
         root = self.rest_score()
         fields = ET.SubElement(ET.SubElement(root, 'identification'), 'miscellaneous')
