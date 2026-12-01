@@ -7,7 +7,7 @@ import { annotate, tokens } from './annotate.js'
 import { prepareMetadata } from './metadata.js'
 
 export const RECOGNIZER_VERSION = 'v19-source-curves'
-export const SDK_VERSION = 'v23-tempo-annotations'
+export const SDK_VERSION = 'v24-faint-staves'
 
 export function capabilities() {
   const jspi = typeof WebAssembly.Suspending === 'function'
