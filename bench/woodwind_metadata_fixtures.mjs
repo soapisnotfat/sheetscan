@@ -76,5 +76,26 @@ export function runWoodwindMetadataMatrix(matrix) {
   check(doc.querySelector('measure metronome beat-unit').textContent === 'half' && doc.querySelector('measure metronome beat-unit-dot'), 'annotation lost printed dotted-half unit')
   check(doc.querySelector('measure sound').getAttribute('tempo') === '183', 'annotation lost quarter-equivalent playback tempo')
   results.push({ id: 'annotation-entrypoint-pickup-and-later-tempo', quarterBpm: 183, laterQuarterBpm: 112 })
+
+  const overlay = score()
+  annotate(overlay, [tokens([token('Andante', 160, 132), token('Andante', 160, 168)])], { layout })
+  const words = [...overlay.querySelectorAll('measure > direction words')].map(el => el.textContent)
+  check(words.join(',') === 'Andante', 'overlapping text layers created duplicate opening tempo words')
+  results.push({ id: 'opening-tempo-word-overlay', words })
+
+  const returned = score(), bar = returned.querySelector('measure[number="1"]')
+  const last = bar.lastElementChild.cloneNode(true)
+  last.setAttribute('id', 'return-p0-620-225')
+  for (const el of bar.querySelectorAll('note')) {
+    el.querySelector('duration').textContent = '12'
+    el.querySelector('type').textContent = 'quarter'
+  }
+  bar.append(last)
+  annotate(returned, [tokens([
+    token('q=96', 420, 132), token('q=96', 420, 168), token('q=120', 520, 168), token('q=96', 620, 168),
+  ])], { layout })
+  const changes = [...bar.querySelectorAll('direction > sound')].map(el => Number(el.getAttribute('tempo')))
+  check(changes.join(',') === '96,120,96', 'same-position duplicate or genuine tempo return mishandled')
+  results.push({ id: 'same-bar-tempo-return', changes })
   return results
 }

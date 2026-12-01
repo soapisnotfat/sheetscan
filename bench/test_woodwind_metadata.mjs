@@ -36,7 +36,7 @@ try {
   const outcome = await page.evaluate(() => ({ result: window.result, error: window.error }))
   if (outcome.error) throw Error(outcome.error)
   assert.deepEqual(errors, [])
-  assert.equal(outcome.result.length, matrix.instrumentCases.length + matrix.tempoCases.length + 1)
+  assert.equal(outcome.result.length, matrix.instrumentCases.length + matrix.tempoCases.length + 3)
   const report = { browser: browser.version(), fixtureSHA256: createHash('sha256').update(bytes).digest('hex'),
     metadataSourceSHA256: sourceHash, instrumentCases: matrix.instrumentCases.length, tempoCases: matrix.tempoCases.length,
     passed: outcome.result.length, scope: matrix.scope, results: outcome.result }
