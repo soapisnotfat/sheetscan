@@ -1,5 +1,6 @@
 import copy
 from fractions import Fraction
+from itertools import product
 from pathlib import Path
 import sys
 import unittest
@@ -41,6 +42,30 @@ def page(number=2):
 def sources(number=2):
     image, boxes = page(number)
     return [{'page': 0, 'layout': boxes, 'tuplets': read_tuplet_marks(image, boxes)}]
+
+
+def crossed_digits(numbers, style, dpi, skew, thickness=3, fraction=.45):
+    """Development raster of printed figures crossed by a scan rule."""
+    unit = 14.25*dpi/200
+    width, height = round(20*unit), round(12*unit)
+    image = np.full((height, width), 255, np.uint8)
+    left, right = round(unit), width-round(unit)
+    top, bottom = round(1.5*unit), round(5.5*unit)
+    for y in np.linspace(top, bottom, 5).round().astype(int):
+        image[y:y+1, left:right] = 0
+    glyph_w, glyph_h = round(.95*unit), round(1.5*unit)
+    glyph_y, glyph_x = round(6.25*unit), round(9*unit)
+    for offset, number in enumerate(numbers):
+        template = [glyph for digit, glyph in _templates() if digit == number][style]
+        glyph = cv2.resize(template, (glyph_w, glyph_h), interpolation=cv2.INTER_AREA)
+        x = glyph_x+offset*(glyph_w+round(.25*unit))
+        image[glyph_y:glyph_y+glyph_h, x:x+glyph_w] = np.rint((1-glyph)*255).astype(np.uint8)
+    rule_y = glyph_y+round(fraction*glyph_h)
+    image[rule_y:rule_y+thickness, left:right] = 0
+    if skew:
+        transform = cv2.getRotationMatrix2D((width/2, height/2), skew, 1)
+        image = cv2.warpAffine(image, transform, (width, height), borderValue=255)
+    return image, [[left, top, right, bottom]]
 
 
 class PrintedTupletTests(unittest.TestCase):
@@ -90,6 +115,17 @@ class PrintedTupletTests(unittest.TestCase):
                     image[y:y+1, :] = 0
                 image[126:130, :] = 0
                 self.assertEqual(read_tuplet_marks(image, [[0, 70, 349, 126]]), [])
+
+    def test_small_skew_scan_rule_preserves_isolated_three_and_seven(self):
+        # Use the existing Bravura and Leipzig templates as development inputs.
+        # The marks are glyph evidence only. A seven does not repair a group.
+        for style, dpi, skew in product((0, -1), (150, 200, 250), (-.3, 0, .3)):
+            for numbers in ((3,), (7,), (), (3, 7), (7, 3)):
+                with self.subTest(style=style, dpi=dpi, skew=skew, numbers=numbers):
+                    image, boxes = crossed_digits(numbers, style, dpi, skew)
+                    marks = read_tuplet_marks(image, boxes)
+                    self.assertEqual([mark['number'] for mark in marks], list(numbers) if len(numbers) == 1 else [])
+                    self.assertTrue(all(len(mark.get('fragments', [])) == 2 for mark in marks))
 
     def test_candidate_uses_printed_digit_and_does_not_edit(self):
         root = sample()
