@@ -145,6 +145,25 @@ function element(doc, name, text, attrs = {}) {
   return el
 }
 
+function hasTempoAtAnchor(measure, before, tempo) {
+  // Metadata and grace notes before this anchor do not advance the score clock.
+  let sibling = before ? before.previousElementSibling : measure.lastElementChild
+  for (; sibling; sibling = sibling.previousElementSibling) {
+    if (sibling.matches('backup, forward') || (sibling.localName === 'note' && !sibling.querySelector(':scope > grace'))) break
+    if (!sibling.matches('direction') || +(sibling.querySelector(':scope > offset')?.textContent ?? 0) !== 0) continue
+    if (tempo.bpm) {
+      const identical = [...sibling.querySelectorAll(':scope > direction-type > metronome')].some(mark =>
+        +(mark.querySelector(':scope > per-minute')?.textContent) === tempo.bpm &&
+        mark.querySelector(':scope > beat-unit')?.textContent === tempo.unit &&
+        mark.querySelectorAll(':scope > beat-unit-dot').length === Number(tempo.dotted))
+      if (identical) return true
+    } else if ([...sibling.querySelectorAll(':scope > direction-type > words')].some(words => words.textContent.trim() === tempo.words)) {
+      return true
+    }
+  }
+  return false
+}
+
 function harmony(doc, [, step, alter, kind, bassStep, bassAlter], offset) {
   const el = element(doc, 'harmony')
   const root = el.appendChild(element(doc, 'root'))
@@ -286,9 +305,7 @@ export function annotate(doc, text, options = {}) {
             measure=doc.querySelector('score-partwise > part > measure');before=measure?.querySelector(':scope > note');binding='opening-source-first-staff'
           }
           if(!measure) {audit.push({kind:'tempo',page,staff:target[1],status:'unknown',reason:'no-source-anchor',bpm:tempo.bpm});continue}
-          const duplicate=[...measure.querySelectorAll(':scope > direction > direction-type > metronome')].some(m=>
-            +(m.querySelector('per-minute')?.textContent)===tempo.bpm&&m.querySelector('beat-unit')?.textContent===tempo.unit&&!!m.querySelector('beat-unit-dot')===tempo.dotted)
-          if(duplicate){tempo.tokens.forEach(token=>used.add(token));continue}
+          if(hasTempoAtAnchor(measure,before,tempo)){tempo.tokens.forEach(token=>used.add(token));continue}
           measure.insertBefore(tempoDirection(doc, tempo), before ?? null)
           added.tempo++
           audit.push({kind:'tempo',page,staff:target[1],measure:measure.getAttribute('number'),part:measure.parentNode.getAttribute('id'),status:'applied',binding,
