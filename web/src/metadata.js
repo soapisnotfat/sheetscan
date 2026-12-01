@@ -225,7 +225,8 @@ export async function detectTempoRegions(page, staffs) {
 /** Optional async stage; annotate itself remains synchronous and deterministic. */
 export async function prepareMetadata(pages, rawText, doc, { readTempoNumber=readNumber } = {}) {
   const layout=JSON.parse(doc.querySelector('miscellaneous-field[name="staff-layout"]')?.textContent??'[]')
-  const text=pages.map((page,i)=>(rawText?.[i]??page.text??[]).map(t=>({...t,requiresUnitGlyph:true}))),audit=[]
+  const text=pages.map((page,i)=>(rawText?.[i]??page.text??[])
+    .filter(t=>!t.invisibleTempoDuplicate).map(t=>({...t,requiresUnitGlyph:true}))),audit=[]
   for(let page=0;page<pages.length;page++) {
     // When recognition found a staff, check for fainter lines in the coverage warning.
     const imageBoxes = await imageStaffBoxes(pages[page], layout[page]?.length ? STAFF_COVERAGE_BRIGHTNESS : 160)

@@ -18,7 +18,7 @@ export function capabilities() {
 /** Raster-only preview: no recognition worker, runtime, network or OCR models. */
 export async function renderPreview(files, { signal, onProgress = () => {}, onPage = () => {}, maxWidth = 1400 } = {}) {
   const pages = await loadPages(files, count => onProgress({ phase: 'preview', page: count }), {
-    signal, maxWidth,
+    signal, maxWidth, verifyTempoInk: false,
     onPage: ({ png, width, height, fileIndex, page, pageCount }) => onPage({ png, width, height, fileIndex, page, pageCount }),
   })
   try {
