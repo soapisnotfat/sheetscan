@@ -6,8 +6,8 @@ import { createResourceClient } from './resources.js'
 import { annotate, tokens } from './annotate.js'
 import { prepareMetadata } from './metadata.js'
 
-export const RECOGNIZER_VERSION = 'v19-source-curves'
-export const SDK_VERSION = 'v27-ocr-retry'
+export const RECOGNIZER_VERSION = 'v28-meter-confirmation'
+export const SDK_VERSION = 'v28-meter-confirmation'
 
 export function capabilities() {
   const jspi = typeof WebAssembly.Suspending === 'function'
