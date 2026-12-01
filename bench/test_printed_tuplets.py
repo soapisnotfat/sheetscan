@@ -58,6 +58,39 @@ class PrintedTupletTests(unittest.TestCase):
         image[73:74, :] = 0
         self.assertEqual(read_tuplet_marks(image, [[0, 73, 149, 130]]), [])
 
+    def test_bold_scan_rule_keeps_the_two_original_five_fragments(self):
+        path = Path(__file__).parent/'fixtures/tuplet-five-scan-rule.png'
+        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        boxes = [[0, 21, 189, 78]]
+        marks = read_tuplet_marks(image, boxes)
+        self.assertEqual([mark['number'] for mark in marks], [5])
+        self.assertEqual(marks[0]['box'], [87, 89, 105, 110])
+        self.assertEqual(marks[0]['fragments'], [[89, 89, 105, 99], [87, 102, 102, 110]])
+
+        # Two marks with whitespace between them lack an observed crossing.
+        no_crossing = image.copy()
+        no_crossing[99:102, 87:105] = 255
+        self.assertEqual(read_tuplet_marks(no_crossing, boxes), [])
+
+        # A rule with adjacent beams and stems must not produce a numeral.
+        image[89:110, 87:105] = 255
+        image[99:102, 87:105] = 0
+        self.assertEqual(read_tuplet_marks(image, boxes), [])
+
+    def test_scan_rule_does_not_turn_split_numeric_labels_into_tuplets(self):
+        for numbers, template_index in [((2, 5), 0), ((4, 5), -1)]:
+            with self.subTest(numbers=numbers):
+                image = np.full((196, 350), 255, np.uint8)
+                for i, number in enumerate(numbers):
+                    template = [glyph for digit, glyph in _templates() if digit == number][template_index]
+                    glyph = cv2.resize(template, (16, 21), interpolation=cv2.INTER_AREA)
+                    x = 168+i*19
+                    image[116:137, x:x+16] = np.rint((1-glyph)*255).astype(np.uint8)
+                for y in (70, 84, 98, 112):
+                    image[y:y+1, :] = 0
+                image[126:130, :] = 0
+                self.assertEqual(read_tuplet_marks(image, [[0, 70, 349, 126]]), [])
+
     def test_candidate_uses_printed_digit_and_does_not_edit(self):
         root = sample()
         before = ET.tostring(root)
