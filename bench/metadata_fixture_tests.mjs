@@ -1,6 +1,6 @@
 // Fresh, source-authored metadata fixtures. No existing score/GT is consulted.
 import { annotate, tokens } from '../web/src/annotate.js'
-import { prepareMetadata, detectTempoRegions, quarterTempo } from '../web/src/metadata.js'
+import { prepareMetadata, detectTempoRegions, imageStaffBoxes, quarterTempo } from '../web/src/metadata.js'
 
 const check=(ok,message)=>{if(!ok)throw Error(message)}
 const token=(str,x=100,y=170,h=24)=>({str,x,y,h,w:str.length*12,source:'fixture-text'})
@@ -13,10 +13,27 @@ const layout=[[[30,200,560,256,0],[30,390,560,446,1]]]
 const notes=doc=>JSON.stringify([...doc.querySelectorAll('note > pitch,attributes > key')].map(e=>e.outerHTML))
 function apply(doc,text,options={}) {const before=notes(doc),result=annotate(doc,[tokens(text)],{layout,...options});check(notes(doc)===before,'Written pitch/key mutated');return result}
 
-async function graphic({unit='quarter',dotted=false,bpm=83,negative=null,secondStaff=false}={}) {
+async function graphic({unit='quarter',dotted=false,bpm=83,negative=null,secondStaff=false,faintStaff=null,tintedPaper=false}={}) {
   const canvas=document.createElement('canvas');canvas.width=600;canvas.height=500;const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,600,500);c.fillStyle='#000';c.strokeStyle='#000'
   for (const top of secondStaff ? [200,390] : [200]) {
     for(let y=top;y<=top+56;y+=14){c.beginPath();c.moveTo(30,y);c.lineTo(560,y);c.stroke()}
+  }
+  if (tintedPaper) {
+    c.fillStyle = '#f8f8f8'
+    c.fillRect(0,370,canvas.width,100)
+  }
+  if (faintStaff || tintedPaper) {
+    c.fillStyle = faintStaff ?? '#f3f3f3'
+    for (let y=390;y<=446;y+=14) c.fillRect(30,y,530,1)
+    c.fillStyle = '#000'
+  }
+  if (faintStaff === '#f1f1f1') {
+    c.fillStyle = '#d8d8d8'
+    for (const [x, y, direction] of [[180,410,-1], [360,425,1]]) {
+      c.beginPath();c.ellipse(x,y,8,5,-.2,0,2*Math.PI);c.fill()
+      c.fillRect(x - 6 * direction, y + Math.min(0,36 * direction), 2, 36)
+    }
+    c.fillStyle = '#000'
   }
   if(!['digits-only','equality-only','letter'].includes(negative)) {
     c.lineWidth=2;c.beginPath();c.ellipse(105,177,7,4,-.3,0,2*Math.PI);unit==='half'?c.stroke():c.fill()
@@ -29,6 +46,28 @@ async function graphic({unit='quarter',dotted=false,bpm=83,negative=null,secondS
   if(negative!=='note-only'){c.font='bold 28px serif';c.fillText(String(bpm),170,182)}
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
   return {png:await blob.arrayBuffer(),width:600,height:500,text:[]}
+}
+
+async function paleRules(variant) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1700
+  canvas.height = 2200
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#fff';c.fillRect(0,0,canvas.width,canvas.height)
+  c.fillStyle = '#191919'
+  for (let y=100;y<=156;y+=14) c.fillRect(100,y,1480,1)
+  if (variant === 'paper-grid') {
+    c.fillStyle = '#e0e0e0'
+    for (let y=800;y<=944;y+=36) c.fillRect(100,y,700,1)
+    for (let x=100;x<=795;x+=139) c.fillRect(x,800,1,145)
+  } else {
+    c.fillStyle = '#eaeaea'
+    for (let y=800;y<=856;y+=14) c.fillRect(100,y,1480,1)
+    c.fillStyle = variant === 'bleed-through-dark-marks' ? '#d8d8d8' : '#eaeaea'
+    for (let x=230;x<=1195;x+=193) c.fillRect(x,805,7,41)
+  }
+  const blob = await new Promise(resolve => canvas.toBlob(resolve,'image/png'))
+  return {png:await blob.arrayBuffer(),width:1700,height:2200,text:[]}
 }
 
 export async function runMetadataFixtures() {
@@ -60,20 +99,49 @@ export async function runMetadataFixtures() {
     const page=await graphic({negative,bpm:104}),regions=await detectTempoRegions(page,layout[0]);check(regions.length===0,'Ordinary '+negative+' accepted '+JSON.stringify(regions));passed.push('graphic-negative-'+negative)
   }
   const twoStaves = await graphic({negative:'note-only',secondStaff:true})
-  for (const [name, recognized, expected] of [
-    ['partial-staff-coverage', layout[0].slice(0,1), 1],
-    ['complete-staff-coverage', layout[0], 0],
+  const faintStaff = await graphic({negative:'note-only',faintStaff:'#c3c3c3'})
+  const paleStaff = await graphic({negative:'note-only',faintStaff:'#f1f1f1'})
+  const tintedPaper = await graphic({negative:'note-only',tintedPaper:true})
+  check((await imageStaffBoxes(tintedPaper, 245)).length === 2, 'Tinted-paper control must reach the contrast check')
+  const single = layout[0].slice(0,1)
+  for (const [name, pages, recognized, expectedPage] of [
+    ['partial-staff-coverage', [twoStaves], [single], 0],
+    ['partial-faint-staff-coverage', [faintStaff], [single], 0],
+    ['partial-pale-staff-coverage', [paleStaff], [single], 0],
+    ['complete-staff-coverage', [twoStaves], layout, null],
+    ['complete-faint-staff-coverage', [faintStaff], layout, null],
+    ['complete-pale-staff-coverage', [paleStaff], layout, null],
+    ['tinted-paper-without-staff', [tintedPaper], [single], null],
+    ['partial-pale-staff-on-page-2', [twoStaves, paleStaff], [layout[0], single], 1],
   ]) {
     doc = score()
     const field = doc.createElement('miscellaneous-field')
     field.setAttribute('name', 'staff-layout')
-    field.textContent = JSON.stringify([recognized])
+    field.textContent = JSON.stringify(recognized)
     doc.documentElement.prepend(field)
-    const prepared = await prepareMetadata([twoStaves], [[]], doc)
+    const prepared = await prepareMetadata(pages, [], doc)
     const gaps = prepared.sourceAudit.filter(item => item.kind === 'staff-coverage')
-    check(gaps.length === expected && (!expected || gaps[0].unmatched.length === 1 && gaps[0].unmatched[0][1] === 390), name+' '+JSON.stringify(gaps))
-    check(JSON.stringify(prepared.layout) === JSON.stringify([recognized]), name+' changed the recognition layout')
+    check(expectedPage === null ? !gaps.length : gaps.length === 1 && gaps[0].page === expectedPage &&
+      gaps[0].unmatched.length === 1 && gaps[0].unmatched[0][1] === 390, name+' '+JSON.stringify(gaps))
+    check(JSON.stringify(prepared.layout) === JSON.stringify(recognized), name+' changed the recognition layout')
     passed.push(name)
+  }
+  doc = score()
+  const skipped = await prepareMetadata([paleStaff], [], doc)
+  check(skipped.layout[0].length === 1, 'Missing Worker layout guessed a pale staff')
+  check(!skipped.sourceAudit.some(item => item.kind === 'staff-coverage'), 'Skipped page reported partial coverage')
+  passed.push('pale-staff-excluded-from-layout-fallback')
+  for (const kind of ['paper-grid', 'bleed-through', 'bleed-through-dark-marks']) {
+    const page = await paleRules(kind)
+    check((await imageStaffBoxes(page,245,{requireFaintLines:true})).length === 1, kind+' must reach the notation check')
+    doc = score()
+    const field = doc.createElement('miscellaneous-field')
+    field.setAttribute('name', 'staff-layout')
+    field.textContent = '[[[100,100,1580,156,0]]]'
+    doc.documentElement.prepend(field)
+    const prepared = await prepareMetadata([page], [], doc)
+    check(!prepared.sourceAudit.some(item => item.kind === 'staff-coverage'), kind+' produced a false warning')
+    passed.push(kind)
   }
   return passed
 }
