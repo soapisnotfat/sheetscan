@@ -528,6 +528,77 @@
       "expectedReason": "no-explicit-instrument-source"
     },
     {
+      "id": "e-flat-clarinet-header",
+      "header": "For E-flat Clarinet",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        2,
+        3
+      ],
+      "expectedInstrument": "E-flat Clarinet"
+    },
+    {
+      "id": "e-flat-clarinet-glyph-label",
+      "partLabel": "EaccidentalFlat Clarinet",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        2,
+        3
+      ],
+      "expectedInstrument": "E-flat Clarinet"
+    },
+    {
+      "id": "e-flat-clarinet-keyed-part-label",
+      "partLabel": "Clarinet in E♭",
+      "instrumentNames": [
+        "Eb Clarinet"
+      ],
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        2,
+        3
+      ],
+      "expectedInstrument": "Eb Clarinet"
+    },
+    {
+      "id": "ambiguous-e-flat-clarinet-work-key",
+      "header": "Sonata for Clarinet in E♭ major",
+      "expectedStatus": "unknown",
+      "expectedReason": "no-explicit-instrument-source"
+    },
+    {
+      "id": "unsupported-e-flat-alto-clarinet",
+      "header": "For E-flat Alto Clarinet",
+      "expectedStatus": "unknown",
+      "expectedReason": "no-explicit-instrument-source"
+    },
+    {
+      "id": "e-flat-clarinet-concert-pitch",
+      "header": "For Eb Clarinet",
+      "extraHeader": "Concert Pitch",
+      "expectedStatus": "unknown",
+      "expectedReason": "explicit-concert-score"
+    },
+    {
+      "id": "e-flat-clarinet-existing-transpose",
+      "header": "For E♭ Clarinet",
+      "explicitTranspose": [
+        0,
+        0
+      ],
+      "expectedStatus": "preserved",
+      "expectedReason": "explicit-transpose"
+    },
+    {
+      "id": "conflicting-keyed-clarinet-pages",
+      "pages": [
+        "For B-flat Clarinet",
+        "For E-flat Clarinet"
+      ],
+      "expectedStatus": "unknown",
+      "expectedReason": "conflicting-source-instruments"
+    },
+    {
       "id": "unsupported-saxophone",
       "header": "For Saxophone",
       "expectedStatus": "unknown",

@@ -233,17 +233,23 @@ const SOURCE_SAXOPHONES = [
 }))
 
 // Some engravers export the flat glyph by its SMuFL name in the PDF text layer.
-const B_FLAT = 'b(?:\\s*♭|b|[ -]flat|accidentalFlat)'
-const B_FLAT_CLARINET = `${B_FLAT}\\s+clarinet`
-const B_FLAT_CLARINET_LABEL = `(?:${B_FLAT_CLARINET}|clarinet\\s+in\\s+${B_FLAT})`
-const SOURCE_INSTRUMENTS = [...SOURCE_SAXOPHONES, {
-  id:'b-flat-clarinet', name:'B-flat Clarinet', diatonic:-1, chromatic:-2,
-  source:new RegExp(`\\b${B_FLAT_CLARINET_LABEL}(?!\\w)`,'i'),
-  // In a work title, "for Clarinet in B-flat" can refer to the composition's key.
-  header:new RegExp(`\\bfor\\s+(?:the\\s+)?${B_FLAT_CLARINET}(?!\\w)`,'i'),
-  label:new RegExp(`^${B_FLAT_CLARINET_LABEL}$`,'i'),
-  namePattern:new RegExp(`^${B_FLAT_CLARINET_LABEL}$`,'i'),
-}]
+const SOURCE_CLARINETS = [
+  { key:'b', id:'b-flat-clarinet', name:'B-flat Clarinet', diatonic:-1, chromatic:-2 },
+  { key:'e', id:'e-flat-clarinet', name:'E-flat Clarinet', diatonic:2, chromatic:3 },
+].map(({key,...instrument})=>{
+  const flat = `${key}(?:\\s*♭|b|[ -]flat|accidentalFlat)`
+  const keyedName = `${flat}\\s+clarinet`
+  const label = `(?:${keyedName}|clarinet\\s+in\\s+${flat})`
+  const exactLabel = new RegExp(`^${label}$`,'i')
+  return {...instrument,
+    source:new RegExp(`\\b${label}(?!\\w)`,'i'),
+    // In a work title, "for Clarinet in E-flat" can refer to the composition's key.
+    header:new RegExp(`\\bfor\\s+(?:the\\s+)?${keyedName}(?!\\w)`,'i'),
+    label:exactLabel,
+    namePattern:exactLabel,
+  }
+})
+const SOURCE_INSTRUMENTS = [...SOURCE_SAXOPHONES, ...SOURCE_CLARINETS]
 
 const OTHER_SOURCE_INSTRUMENT = /\b(?:flute|piccolo|oboe|clarinet|bassoon|piano|organ|orchestra|band|horn|trumpet|violin|cello)\b/i
 
