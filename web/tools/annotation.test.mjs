@@ -42,3 +42,18 @@ test('two marks inside one OCR text box have separate positions', () => {
   assert.equal(readings.length, 2)
   assert.ok(readings[1].x > readings[0].x)
 })
+
+test('source text drops illegal XML characters and retains valid Unicode', () => {
+  const items = [token('Caf\u0000é\u0001\u000B\uFFFE\uFFFF\uD800 𝄞'), token('\u0000', 300)]
+  const before = JSON.stringify(items)
+  assert.deepEqual(tokens(items).map(item => item.str), ['Café 𝄞'])
+  assert.equal(JSON.stringify(items), before)
+})
+
+test('an invalid character does not obstruct a source metronome glyph', () => {
+  const beat = { str: '\uECA5\u0000', x: 10, y: 100, h: 40, w: 12 }
+  const [tempo] = readTempos(tokens([beat, token('\u0000', 22), token('= 88', 26)]))
+  assert.equal(tempo.bpm, 88)
+  assert.equal(tempo.unit, 'quarter')
+  assert.equal(tempo.unitEvidence, 'source-glyph')
+})

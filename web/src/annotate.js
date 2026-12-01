@@ -15,6 +15,7 @@ const KINDS = {
   m7b5: 'half-diminished', 'ø': 'half-diminished', 5: 'power',
 }
 const ALTER = { '#': 1, '♯': 1, b: -1, '♭': -1 }
+const INVALID_XML_TEXT = /[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu
 
 // Music fonts keep their glyphs in the private-use area. A few matter inside text: the
 // sharp and flat of chord symbols and the note of a metronome mark (Finale's Maestro
@@ -69,6 +70,11 @@ export function readTempos(line) {
 
 /** Join the pieces a PDF splits text into ("C" "sus" "/F") and drop music-font glyphs. */
 export function tokens(items) {
+  // PDF fonts can expose NUL placeholders. Keep only legal XML 1.0 source text.
+  items = items.map(item => {
+    const str = item.str.replace(INVALID_XML_TEXT, '')
+    return str === item.str ? item : { ...item, str }
+  }).filter(item => item.str)
   // A metronome font's advance width can leave a larger gap before its separate
   // augmentation dot. Join this small notation group before generic text joining
   // drops isolated music glyphs. The source beat, optional dot and equality must
@@ -355,7 +361,10 @@ export function annotate(doc, text, options = {}) {
   let miscellaneous=identification.querySelector(':scope > miscellaneous')
   if(!miscellaneous)miscellaneous=identification.appendChild(element(doc,'miscellaneous'))
   miscellaneous.querySelector('miscellaneous-field[name="metadata-audit"]')?.remove()
-  miscellaneous.append(element(doc,'miscellaneous-field',JSON.stringify(audit),{name:'metadata-audit'}))
+  // Preserve raw evidence in JSON without inserting forbidden XML characters.
+  const auditJson = JSON.stringify(audit).replace(INVALID_XML_TEXT, char =>
+    `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
+  miscellaneous.append(element(doc,'miscellaneous-field',auditJson,{name:'metadata-audit'}))
   added.metadataAudit=audit
   return added
 }

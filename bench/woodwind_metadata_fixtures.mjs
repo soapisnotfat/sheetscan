@@ -76,5 +76,25 @@ export function runWoodwindMetadataMatrix(matrix) {
   check(doc.querySelector('measure metronome beat-unit').textContent === 'half' && doc.querySelector('measure metronome beat-unit-dot'), 'annotation lost printed dotted-half unit')
   check(doc.querySelector('measure sound').getAttribute('tempo') === '183', 'annotation lost quarter-equivalent playback tempo')
   results.push({ id: 'annotation-entrypoint-pickup-and-later-tempo', quarterBpm: 183, laterQuarterBpm: 112 })
+
+  const lyricScore = score(), originalNotes = written(lyricScore)
+  const sourceText = [token('Mél\u0000odie', 50, 70, 36), token('L\u0000a', 165, 290),
+    token('ré\u000B', 405, 290), token('𝄞', 510, 290), token('\u0000', 600, 290)]
+  const rawInstrument = 'For Alto Saxophone\uFFFF'
+  sourceText.push({ ...token(rawInstrument, 40, 95), raw: { str: rawInstrument } })
+  const lyricResult = annotate(lyricScore, [tokens(sourceText)], { layout })
+  const serialized = serialize(lyricScore)
+  const reparsed = new DOMParser().parseFromString(serialized, 'application/xml')
+  check(!reparsed.querySelector('parsererror'), 'source annotation exported invalid XML characters')
+  check(reparsed.querySelector('work-title').textContent === 'Mélodie', 'valid title characters changed')
+  const audit = JSON.parse(reparsed.querySelector('miscellaneous-field[name="metadata-audit"]').textContent)
+  const instrument = audit.find(entry => entry.kind === 'instrument')
+  check(instrument?.status === 'applied' && instrument.evidence[0].tokens[0].raw.str === rawInstrument,
+    'raw instrument evidence did not round trip through the audit')
+  const lyrics = [...reparsed.querySelectorAll('lyric > text')].map(el => el.textContent)
+  check(lyricResult.lyrics === 3 && lyrics.join(',') === 'La,ré,𝄞', 'valid lyric characters changed')
+  reparsed.querySelectorAll('lyric').forEach(el => el.remove())
+  check(written(reparsed) === originalNotes, 'source text changed or hid the written notes')
+  results.push({ id: 'source-xml-character-safety', lyrics })
   return results
 }
