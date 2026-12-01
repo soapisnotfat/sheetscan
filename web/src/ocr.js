@@ -72,9 +72,14 @@ async function start() {
 
 function getWorker() {
   if (!worker) {
-    const pending = start()
-    worker = pending
-    pending.catch(() => { if (worker === pending) worker = undefined })
+    const starting = start()
+    worker = starting
+    starting.catch(() => {
+      if (worker !== starting) return
+      nativeWorker?.terminate()
+      nativeWorker = undefined
+      worker = undefined
+    })
   }
   return worker
 }
