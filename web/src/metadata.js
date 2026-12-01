@@ -25,12 +25,12 @@ export function tempoDirection(doc, { bpm, unit, dotted = false, words }) {
   return direction
 }
 
-function componentImage(data, width, height, box) {
+function componentImage(data, width, height, box, maxBrightness = 160) {
   const [left, top, right, bottom] = box.map(Math.round), w = right-left, h = bottom-top
   const ink = new Uint8Array(w*h), seen = new Uint8Array(w*h), components = []
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const at = ((top+y)*width+left+x)*4
-    ink[y*w+x] = data[at+3] > 128 && data[at]+data[at+1]+data[at+2] < 480 ? 1 : 0
+    ink[y*w+x] = data[at+3] > 128 && data[at]+data[at+1]+data[at+2] < 3*maxBrightness ? 1 : 0
   }
   for (let start = 0; start < ink.length; start++) {
     if (!ink[start] || seen[start]) continue
@@ -70,10 +70,16 @@ function closedHoles(get, box) {
 }
 
 /** Geometry supports upright quarter/half/eighth metronome note glyphs only. */
-function beatGlyph(component, image, unit) {
+function beatGlyph(component, image, unit, { rotated = false, clearStem = false } = {}) {
   const { x,y,w,h } = component
   if (w<.25*unit || w>2.3*unit || h<1.3*unit || h>3.7*unit) return null
-  const get=(xx,yy)=>image.ink[(Math.round(yy)-image.top)*image.w+Math.round(xx)-image.left] ?? 0
+  const get = (xx, yy) => {
+    if (rotated) {
+      xx = 2 * x + w - 1 - xx
+      yy = 2 * y + h - 1 - yy
+    }
+    return image.ink[(Math.round(yy)-image.top)*image.w+Math.round(xx)-image.left] ?? 0
+  }
   let stem=-1,best=0
   for(let xx=x;xx<x+w;xx++) {
     let run=0,longest=0
@@ -81,6 +87,12 @@ function beatGlyph(component, image, unit) {
     if(longest>=best){best=longest;stem=xx}
   }
   if(best<.65*h || stem<x+.4*w) return null
+  if (clearStem) {
+    const stemEnd = y + Math.floor(.45 * h), sideEnd = stem - Math.max(1, Math.round(.12 * unit))
+    let sideInk = 0
+    for (let yy = y; yy < stemEnd; yy++) for (let xx = x; xx < sideEnd; xx++) sideInk += get(xx, yy)
+    if (sideInk > .2 * (stemEnd - y) * (sideEnd - x)) return null
+  }
   const headTop=y+Math.round(.6*h), headBottom=y+h,headRight=Math.min(x+w,stem+Math.max(1,Math.round(.12*unit)))
   let filled=0
   for(let yy=headTop;yy<headBottom;yy++)for(let xx=x;xx<headRight;xx++)filled+=get(xx,yy)
@@ -107,16 +119,35 @@ async function pixels(page) {
   return pagePixels.get(page)
 }
 
-/** Read-only fallback for coordinate-free legacy XML, not score reconstruction. */
-export async function imageStaffBoxes(page, maxBrightness = 160) {
+const STAFF_COVERAGE_BRIGHTNESS = 210
+const PALE_STAFF_BRIGHTNESS = 245
+
+function hasFaintLines(data, width, lines, left, right, spacing) {
+  if (lines.some(line => line.bottom - line.top + 1 > Math.max(2, .4 * spacing))) return false
+  const brightness = y => {
+    let sum = 0
+    for (let x = left; x < right; x++) {
+      const i = (y * width + x) * 4
+      sum += data[i] + data[i + 1] + data[i + 2]
+    }
+    return sum / (3 * (right - left))
+  }
+  const ink = lines.map(line => brightness(Math.floor((line.top + line.bottom) / 2)))
+  return ink.some(value => value >= STAFF_COVERAGE_BRIGHTNESS) && lines.slice(1).every((line, i) =>
+    brightness(Math.floor((lines[i].bottom + line.top) / 2)) - Math.max(ink[i], ink[i + 1]) >= 10)
+}
+
+/** Inspect staff geometry in the original raster. */
+export async function imageStaffBoxes(page, maxBrightness = 160, { requireFaintLines = false } = {}) {
   const {data,width,height}=await pixels(page),rows=[]
+  const minWidth = Math.max(80, .22 * width)
   for(let y=0;y<height;y++) {
     let run=0,start=0,best=0,left=0,right=0
     for(let x=0;x<width;x++) {
       const i=(y*width+x)*4,dark=data[i]+data[i+1]+data[i+2]<3*maxBrightness
       if(dark){if(!run)start=x;run++;if(run>best){best=run;left=start;right=x+1}}else run=0
     }
-    if(best<Math.max(80,.22*width))continue
+    if(best<minWidth)continue
     const previous=rows.at(-1)
     if(previous&&y-previous.bottom<=2){previous.bottom=y;previous.left=Math.min(previous.left,left);previous.right=Math.max(previous.right,right)}
     else rows.push({top:y,bottom:y,left,right})
@@ -124,8 +155,10 @@ export async function imageStaffBoxes(page, maxBrightness = 160) {
   const boxes=[]
   for(let i=0;i+4<rows.length;) {
     const five=rows.slice(i,i+5),ys=five.map(r=>(r.top+r.bottom)/2),gaps=ys.slice(1).map((y,j)=>y-ys[j]),unit=(ys[4]-ys[0])/4
-    if(unit>=3&&unit<=45&&gaps.every(g=>Math.abs(g-unit)<.22*unit)) {
-      boxes.push([Math.max(...five.map(r=>r.left)),Math.round(ys[0]),Math.min(...five.map(r=>r.right)),Math.round(ys[4]),boxes.length]);i+=5
+    const left = Math.max(...five.map(r => r.left)), right = Math.min(...five.map(r => r.right))
+    if(unit>=3&&unit<=45&&gaps.every(g=>Math.abs(g-unit)<.22*unit) &&
+      (!requireFaintLines || right - left >= minWidth && hasFaintLines(data, width, five, left, right, unit))) {
+      boxes.push([left,Math.round(ys[0]),right,Math.round(ys[4]),boxes.length]);i+=5
     }else i++
   }
   return boxes
@@ -136,6 +169,22 @@ function uncoveredStaffBoxes(imageBoxes, layout) {
     const overlap = Math.min(right, x1) - Math.max(left, x0)
     return overlap >= Math.min(right-left, x1-x0)/2 && Math.abs(top+bottom-y0-y1) <= bottom-top
   }))
+}
+
+function hasStemmedNoteEvidence(image, [left, top, right, bottom]) {
+  const spacing = (bottom - top) / 4
+  const box = [left, Math.max(0, top - 3 * spacing), right, Math.min(image.height, bottom + 3 * spacing)]
+  // A stricter cutoff helps isolate note shapes from the pale staff lines.
+  const brightness = (STAFF_COVERAGE_BRIGHTNESS + PALE_STAFF_BRIGHTNESS) / 2
+  const scene = componentImage(image.data, image.width, image.height, box, brightness)
+  let notes = 0
+  for (const component of scene.components) {
+    if (beatGlyph(component, scene, spacing, { clearStem: true }) ||
+        beatGlyph(component, scene, spacing, { rotated: true, clearStem: true })) {
+      if (++notes === 2) return true
+    }
+  }
+  return false
 }
 
 /** Source glyph + two equality strokes + right-hand number, all above one staff. */
@@ -179,12 +228,17 @@ export async function prepareMetadata(pages, rawText, doc, { readTempoNumber=rea
   const text=pages.map((page,i)=>(rawText?.[i]??page.text??[]).map(t=>({...t,requiresUnitGlyph:true}))),audit=[]
   for(let page=0;page<pages.length;page++) {
     // When recognition found a staff, check for fainter lines in the coverage warning.
-    const imageBoxes = await imageStaffBoxes(pages[page], layout[page]?.length ? 210 : 160)
+    const imageBoxes = await imageStaffBoxes(pages[page], layout[page]?.length ? STAFF_COVERAGE_BRIGHTNESS : 160)
     if (!layout[page]?.length) {
       layout[page] = imageBoxes
       audit.push({page,kind:'staff-evidence',source:'horizontal-five-line-image',count:imageBoxes.length})
     } else {
-      const unmatched = uncoveredStaffBoxes(imageBoxes, layout[page])
+      let unmatched = uncoveredStaffBoxes(imageBoxes, layout[page])
+      if (!unmatched.length) {
+        const paleBoxes = await imageStaffBoxes(pages[page], PALE_STAFF_BRIGHTNESS, { requireFaintLines: true })
+        const image = await pixels(pages[page])
+        unmatched = uncoveredStaffBoxes(paleBoxes, layout[page]).filter(box => hasStemmedNoteEvidence(image, box))
+      }
       if (unmatched.length) audit.push({page,kind:'staff-coverage',status:'partial',source:'horizontal-five-line-image',unmatched})
     }
     if(!layout[page]?.length){audit.push({page,kind:'tempo-image',status:'unknown',reason:'no-staff-layout'});continue}
