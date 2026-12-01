@@ -131,6 +131,13 @@ export async function imageStaffBoxes(page) {
   return boxes
 }
 
+function uncoveredStaffBoxes(imageBoxes, layout) {
+  return imageBoxes.filter(([left, top, right, bottom]) => right > left && !layout.some(([x0, y0, x1, y1]) => {
+    const overlap = Math.min(right, x1) - Math.max(left, x0)
+    return overlap >= Math.min(right-left, x1-x0)/2 && Math.abs(top+bottom-y0-y1) <= bottom-top
+  }))
+}
+
 /** Source glyph + two equality strokes + right-hand number, all above one staff. */
 export async function detectTempoRegions(page, staffs) {
   const image=await pixels(page), found=[]
@@ -171,7 +178,14 @@ export async function prepareMetadata(pages, rawText, doc, { readTempoNumber=rea
   const layout=JSON.parse(doc.querySelector('miscellaneous-field[name="staff-layout"]')?.textContent??'[]')
   const text=pages.map((page,i)=>(rawText?.[i]??page.text??[]).map(t=>({...t,requiresUnitGlyph:true}))),audit=[]
   for(let page=0;page<pages.length;page++) {
-    if(!layout[page]?.length){layout[page]=await imageStaffBoxes(pages[page]);audit.push({page,kind:'staff-evidence',source:'horizontal-five-line-image',count:layout[page].length})}
+    const imageBoxes = await imageStaffBoxes(pages[page])
+    if (!layout[page]?.length) {
+      layout[page] = imageBoxes
+      audit.push({page,kind:'staff-evidence',source:'horizontal-five-line-image',count:imageBoxes.length})
+    } else {
+      const unmatched = uncoveredStaffBoxes(imageBoxes, layout[page])
+      if (unmatched.length) audit.push({page,kind:'staff-coverage',status:'partial',source:'horizontal-five-line-image',unmatched})
+    }
     if(!layout[page]?.length){audit.push({page,kind:'tempo-image',status:'unknown',reason:'no-staff-layout'});continue}
     const regions=await detectTempoRegions(pages[page],layout[page])
     audit.push({page,kind:'tempo-image-scan',regionCount:regions.length})
