@@ -6,8 +6,8 @@ import { createResourceClient } from './resources.js'
 import { annotate, tokens } from './annotate.js'
 import { prepareMetadata } from './metadata.js'
 
-export const RECOGNIZER_VERSION = 'v30-tuplet-fragments'
-export const SDK_VERSION = 'v30-tuplet-fragments'
+export const RECOGNIZER_VERSION = 'v31-clarinet-transpose'
+export const SDK_VERSION = 'v31-clarinet-transpose'
 
 export function capabilities() {
   const jspi = typeof WebAssembly.Suspending === 'function'
