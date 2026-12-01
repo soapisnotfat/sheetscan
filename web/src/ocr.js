@@ -2,9 +2,14 @@ import { createResourceClient } from './resources.js'
 // Text on pages which have no text layer (scans, photos), for title, lyrics and chord
 // symbols. Its pinned code and language data are same-origin static resources.
 
+// Match Tesseract's core preference using two one-function Wasm modules.
+const moduleHeader = [0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0]
+// i8x16.splat and i8x16.relaxed_swizzle
+const simdProbe = new Uint8Array([...moduleHeader,10,9,1,7,0,65,0,253,15,26,11])
+const relaxedSIMDProbe = new Uint8Array([...moduleHeader,10,16,1,14,0,65,0,253,15,65,0,253,15,253,128,2,26,11])
 
 export function createOCR(resources) {
-const { prepareResources, runtimeURL } = resources
+const { assetBytes, runtimeURL } = resources
 let worker
 
 let nativeWorker, closed = false, sequence = 0
@@ -33,25 +38,28 @@ async function imageBytes(image) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 async function start() {
-  await prepareResources('ocr')
+  const variant = WebAssembly.validate(relaxedSIMDProbe) ? 'relaxedsimd-' : WebAssembly.validate(simdProbe) ? 'simd-' : ''
+  const workerURL = runtimeURL('tesseract/worker.min.js')
+  const corePath = runtimeURL(`tesseract/core/tesseract-core-${variant}lstm.wasm.js`)
+  await Promise.all([assetBytes(workerURL), assetBytes(corePath)])
   if (closed) throw aborted()
   // Use the pinned worker's existing protocol directly so startup itself is
   // cancellable. No library-global Worker, job queue or rejected promise survives.
-  nativeWorker = new Worker(runtimeURL('tesseract/worker.min.js'))
+  nativeWorker = new Worker(workerURL)
   nativeWorker.onmessage = ({ data }) => {
     const request = pending.get(data.jobId)
     if (!request || data.status === 'progress') return
     pending.delete(data.jobId)
     if (data.status === 'resolve') request.resolve({ data: data.data })
-    else request.reject(Object.assign(new Error(String(data.data)), { code: 'OCR_WORKER_FAILED', resourceURL: runtimeURL('tesseract/worker.min.js') }))
+    else request.reject(Object.assign(new Error(String(data.data)), { code: 'OCR_WORKER_FAILED', resourceURL: workerURL }))
   }
   nativeWorker.onerror = event => {
-    const error = Object.assign(new Error(event.message || 'Text recognition worker failed'), { code: 'OCR_WORKER_FAILED', resourceURL: event.filename || runtimeURL('tesseract/worker.min.js') })
+    const error = Object.assign(new Error(event.message || 'Text recognition worker failed'), { code: 'OCR_WORKER_FAILED', resourceURL: event.filename || workerURL })
     for (const request of pending.values()) request.reject(error)
     pending.clear()
   }
-  await send('load', { options: { lstmOnly: true, corePath: runtimeURL('tesseract/core/'), logging: false } })
-  const languages = await Promise.all(['eng', 'deu'].map(async code => ({ code, data: new Uint8Array(await resources.assetBytes(runtimeURL('tesseract/lang/' + code + '.traineddata.gz'))) })))
+  await send('load', { options: { lstmOnly: true, corePath, logging: false } })
+  const languages = await Promise.all(['eng', 'deu'].map(async code => ({ code, data: new Uint8Array(await assetBytes(runtimeURL('tesseract/lang/' + code + '.traineddata.gz'))) })))
   await send('loadLanguage', { langs: languages, options: { cacheMethod: 'none', gzip: true, lstmOnly: true } })
   await send('initialize', { langs: ['eng', 'deu'], oem: 1, config: {} })
   const made = {
