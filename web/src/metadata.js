@@ -108,12 +108,12 @@ async function pixels(page) {
 }
 
 /** Read-only fallback for coordinate-free legacy XML, not score reconstruction. */
-export async function imageStaffBoxes(page) {
+export async function imageStaffBoxes(page, maxBrightness = 160) {
   const {data,width,height}=await pixels(page),rows=[]
   for(let y=0;y<height;y++) {
     let run=0,start=0,best=0,left=0,right=0
     for(let x=0;x<width;x++) {
-      const i=(y*width+x)*4,dark=data[i]+data[i+1]+data[i+2]<480
+      const i=(y*width+x)*4,dark=data[i]+data[i+1]+data[i+2]<3*maxBrightness
       if(dark){if(!run)start=x;run++;if(run>best){best=run;left=start;right=x+1}}else run=0
     }
     if(best<Math.max(80,.22*width))continue
@@ -178,7 +178,8 @@ export async function prepareMetadata(pages, rawText, doc, { readTempoNumber=rea
   const layout=JSON.parse(doc.querySelector('miscellaneous-field[name="staff-layout"]')?.textContent??'[]')
   const text=pages.map((page,i)=>(rawText?.[i]??page.text??[]).map(t=>({...t,requiresUnitGlyph:true}))),audit=[]
   for(let page=0;page<pages.length;page++) {
-    const imageBoxes = await imageStaffBoxes(pages[page])
+    // When recognition found a staff, check for fainter lines in the coverage warning.
+    const imageBoxes = await imageStaffBoxes(pages[page], layout[page]?.length ? 210 : 160)
     if (!layout[page]?.length) {
       layout[page] = imageBoxes
       audit.push({page,kind:'staff-evidence',source:'horizontal-five-line-image',count:imageBoxes.length})

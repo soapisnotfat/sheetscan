@@ -13,10 +13,15 @@ const layout=[[[30,200,560,256,0],[30,390,560,446,1]]]
 const notes=doc=>JSON.stringify([...doc.querySelectorAll('note > pitch,attributes > key')].map(e=>e.outerHTML))
 function apply(doc,text,options={}) {const before=notes(doc),result=annotate(doc,[tokens(text)],{layout,...options});check(notes(doc)===before,'Written pitch/key mutated');return result}
 
-async function graphic({unit='quarter',dotted=false,bpm=83,negative=null,secondStaff=false}={}) {
+async function graphic({unit='quarter',dotted=false,bpm=83,negative=null,secondStaff=false,faintStaff=false}={}) {
   const canvas=document.createElement('canvas');canvas.width=600;canvas.height=500;const c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,600,500);c.fillStyle='#000';c.strokeStyle='#000'
   for (const top of secondStaff ? [200,390] : [200]) {
     for(let y=top;y<=top+56;y+=14){c.beginPath();c.moveTo(30,y);c.lineTo(560,y);c.stroke()}
+  }
+  if (faintStaff) {
+    c.fillStyle = '#c3c3c3'
+    for (let y=390;y<=446;y+=14) c.fillRect(30,y,530,1)
+    c.fillStyle = '#000'
   }
   if(!['digits-only','equality-only','letter'].includes(negative)) {
     c.lineWidth=2;c.beginPath();c.ellipse(105,177,7,4,-.3,0,2*Math.PI);unit==='half'?c.stroke():c.fill()
@@ -60,16 +65,19 @@ export async function runMetadataFixtures() {
     const page=await graphic({negative,bpm:104}),regions=await detectTempoRegions(page,layout[0]);check(regions.length===0,'Ordinary '+negative+' accepted '+JSON.stringify(regions));passed.push('graphic-negative-'+negative)
   }
   const twoStaves = await graphic({negative:'note-only',secondStaff:true})
-  for (const [name, recognized, expected] of [
-    ['partial-staff-coverage', layout[0].slice(0,1), 1],
-    ['complete-staff-coverage', layout[0], 0],
+  const faintStaff = await graphic({negative:'note-only',faintStaff:true})
+  for (const [name, page, recognized, expected] of [
+    ['partial-staff-coverage', twoStaves, layout[0].slice(0,1), 1],
+    ['partial-faint-staff-coverage', faintStaff, layout[0].slice(0,1), 1],
+    ['complete-staff-coverage', twoStaves, layout[0], 0],
+    ['complete-faint-staff-coverage', faintStaff, layout[0], 0],
   ]) {
     doc = score()
     const field = doc.createElement('miscellaneous-field')
     field.setAttribute('name', 'staff-layout')
     field.textContent = JSON.stringify([recognized])
     doc.documentElement.prepend(field)
-    const prepared = await prepareMetadata([twoStaves], [[]], doc)
+    const prepared = await prepareMetadata([page], [[]], doc)
     const gaps = prepared.sourceAudit.filter(item => item.kind === 'staff-coverage')
     check(gaps.length === expected && (!expected || gaps[0].unmatched.length === 1 && gaps[0].unmatched[0][1] === 390), name+' '+JSON.stringify(gaps))
     check(JSON.stringify(prepared.layout) === JSON.stringify([recognized]), name+' changed the recognition layout')
