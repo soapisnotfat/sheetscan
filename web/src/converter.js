@@ -7,7 +7,7 @@ import { annotate, tokens } from './annotate.js'
 import { prepareMetadata } from './metadata.js'
 
 export const RECOGNIZER_VERSION = 'v30-tuplet-fragments'
-export const SDK_VERSION = 'v33-faint-staff-warning'
+export const SDK_VERSION = 'v34-tempo-dedup'
 
 export function capabilities() {
   const jspi = typeof WebAssembly.Suspending === 'function'
