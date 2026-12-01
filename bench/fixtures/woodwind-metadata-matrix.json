@@ -407,54 +407,136 @@
       "id": "unsupported-flute",
       "header": "For Flute",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "unsupported-oboe",
       "header": "For Oboe",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "unsupported-bassoon",
       "header": "For Bassoon",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "unsupported-piccolo",
       "header": "For Piccolo",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
-      "id": "unsupported-b-flat-clarinet",
+      "id": "b-flat-clarinet-header",
       "header": "For B-flat Clarinet",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        -1,
+        -2
+      ],
+      "expectedInstrument": "B-flat Clarinet"
+    },
+    {
+      "id": "b-flat-clarinet-in-part-label",
+      "partLabel": "Clarinet in B♭",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        -1,
+        -2
+      ],
+      "expectedInstrument": "B-flat Clarinet"
+    },
+    {
+      "id": "ambiguous-clarinet-work-key",
+      "header": "Sonata for Clarinet in B-flat minor",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
+    },
+    {
+      "id": "ambiguous-clarinet-work-key-without-mode",
+      "header": "Concerto for Clarinet in B♭",
+      "expectedStatus": "unknown",
+      "expectedReason": "no-explicit-instrument-source"
+    },
+    {
+      "id": "b-flat-clarinet-part-label",
+      "partLabel": "BaccidentalFlat Clarinet",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        -1,
+        -2
+      ],
+      "expectedInstrument": "B-flat Clarinet"
+    },
+    {
+      "id": "b-flat-clarinet-xml-name",
+      "header": "For B♭ Clarinet",
+      "name": "Bb Clarinet",
+      "expectedStatus": "applied",
+      "expectedTranspose": [
+        -1,
+        -2
+      ],
+      "expectedInstrument": "B-flat Clarinet"
+    },
+    {
+      "id": "b-flat-clarinet-concert-pitch",
+      "header": "For B♭ Clarinet",
+      "extraHeader": "Concert Pitch",
+      "expectedStatus": "unknown",
+      "expectedReason": "explicit-concert-score"
+    },
+    {
+      "id": "b-flat-clarinet-mixed-header",
+      "header": "For B♭ Clarinet and Piano",
+      "expectedStatus": "unknown",
+      "expectedReason": "multiple-source-instruments"
+    },
+    {
+      "id": "b-flat-clarinet-conflicting-pages",
+      "pages": [
+        "For B-flat Clarinet",
+        "For Clarinet in A"
+      ],
+      "expectedStatus": "unknown",
+      "expectedReason": "multiple-source-instruments"
+    },
+    {
+      "id": "unsupported-b-flat-bass-clarinet",
+      "header": "For Bass Clarinet in B-flat",
+      "expectedStatus": "unknown",
+      "expectedReason": "no-explicit-instrument-source"
+    },
+    {
+      "id": "b-flat-clarinet-multipart",
+      "header": "For B-flat Clarinet",
+      "parts": 2,
+      "expectedStatus": "unknown",
+      "expectedReason": "no-unique-part"
     },
     {
       "id": "unsupported-clarinet-in-a",
       "header": "For Clarinet in A",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "unsupported-clarinet",
       "header": "For Clarinet",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "unsupported-saxophone",
       "header": "For Saxophone",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "no-source",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "conflicting-xml-name",
@@ -540,14 +622,14 @@
       "id": "unbound-title-name",
       "header": "Tenor Saxophone Studies",
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "instrument-words-below-staff",
       "header": "For Alto Saxophone",
       "headerY": 350,
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "comma-separated-piano",
@@ -573,7 +655,7 @@
         0
       ],
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "native-xml-oboe",
@@ -584,7 +666,7 @@
         0
       ],
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "native-xml-bassoon",
@@ -595,7 +677,7 @@
         0
       ],
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "native-xml-piccolo",
@@ -606,7 +688,7 @@
         12
       ],
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     },
     {
       "id": "native-xml-b-flat-clarinet",
@@ -616,8 +698,8 @@
         -1,
         -2
       ],
-      "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedStatus": "preserved",
+      "expectedReason": "explicit-transpose"
     },
     {
       "id": "native-xml-clarinet-in-a",
@@ -628,7 +710,7 @@
         -3
       ],
       "expectedStatus": "unknown",
-      "expectedReason": "no-explicit-saxophone-source"
+      "expectedReason": "no-explicit-instrument-source"
     }
   ],
   "tempoCases": [

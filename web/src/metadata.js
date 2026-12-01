@@ -219,8 +219,7 @@ export async function prepareMetadata(pages, rawText, doc, { readTempoNumber=rea
   return {text,layout,sourceAudit:audit}
 }
 
-// Written-to-sounding conventions only for an explicitly identified saxophone.
-// Clarinet key and octave-transposing C instruments remain unclassified here.
+// Written-to-sounding conventions for instruments whose source name gives the key.
 const SOURCE_SAXOPHONES = [
   { id:'soprano', name:'Soprano Saxophone', diatonic:-1, chromatic:-2 },
   { id:'alto', name:'Alto Saxophone', diatonic:-5, chromatic:-9 },
@@ -229,8 +228,22 @@ const SOURCE_SAXOPHONES = [
 ].map(instrument=>({ ...instrument,
   source:new RegExp('\\b'+instrument.id+'\\s+saxophone\\b','i'),
   header:new RegExp('\\bfor\\s+(?:the\\s+)?'+instrument.id+'\\s+saxophone\\b','i'),
+  label:new RegExp('^'+instrument.id+'\\s+saxophone$','i'),
   namePattern:new RegExp('^'+instrument.id+'\\s+sax(?:ophone)?$','i'),
 }))
+
+// Some engravers export the flat glyph by its SMuFL name in the PDF text layer.
+const B_FLAT = 'b(?:\\s*♭|b|[ -]flat|accidentalFlat)'
+const B_FLAT_CLARINET = `${B_FLAT}\\s+clarinet`
+const B_FLAT_CLARINET_LABEL = `(?:${B_FLAT_CLARINET}|clarinet\\s+in\\s+${B_FLAT})`
+const SOURCE_INSTRUMENTS = [...SOURCE_SAXOPHONES, {
+  id:'b-flat-clarinet', name:'B-flat Clarinet', diatonic:-1, chromatic:-2,
+  source:new RegExp(`\\b${B_FLAT_CLARINET_LABEL}(?!\\w)`,'i'),
+  // In a work title, "for Clarinet in B-flat" can refer to the composition's key.
+  header:new RegExp(`\\bfor\\s+(?:the\\s+)?${B_FLAT_CLARINET}(?!\\w)`,'i'),
+  label:new RegExp(`^${B_FLAT_CLARINET_LABEL}$`,'i'),
+  namePattern:new RegExp(`^${B_FLAT_CLARINET_LABEL}$`,'i'),
+}]
 
 const OTHER_SOURCE_INSTRUMENT = /\b(?:flute|piccolo|oboe|clarinet|bassoon|piano|organ|orchestra|band|horn|trumpet|violin|cello)\b/i
 
@@ -250,20 +263,22 @@ export function sourceInstrumentMetadata(doc, text, layout) {
     for(const t of header){const line=lines.find(l=>Math.abs(l[0].y-t.y)<.55*Math.max(l[0].h,t.h));if(line)line.push(t);else lines.push([t])}
     for(const line of lines){
       line.sort((a,b)=>a.x-b.x)
-      const words=line.map(t=>t.str).join(' '),matches=SOURCE_SAXOPHONES.filter(instrument=>instrument.header.test(words))
-      if(matches.length&&(/\band\b|\bwith\b|[&/]|\b(?:duet|trio|quartet|ensemble)\b/i.test(words)||OTHER_SOURCE_INSTRUMENT.test(words)||SOURCE_SAXOPHONES.filter(instrument=>instrument.source.test(words)).length>1))multipleSource=true
-      if(/\bfor\s+(?:the\s+)?/i.test(words)&&OTHER_SOURCE_INSTRUMENT.test(words))otherSource=true
+      const words=line.map(t=>t.str).join(' '),matches=SOURCE_INSTRUMENTS.filter(instrument=>instrument.header.test(words))
+      const otherWords=matches.reduce((remaining,instrument)=>remaining.replace(instrument.source,''),words)
+      const hasOtherInstrument=OTHER_SOURCE_INSTRUMENT.test(otherWords)
+      if(matches.length&&(/\band\b|\bwith\b|[&/]|\b(?:duet|trio|quartet|ensemble)\b/i.test(words)||hasOtherInstrument||SOURCE_INSTRUMENTS.filter(instrument=>instrument.source.test(words)).length>1))multipleSource=true
+      if(/\bfor\s+(?:the\s+)?/i.test(words)&&hasOtherInstrument)otherSource=true
       for(const instrument of matches)evidence.push({page,kind:'for-'+instrument.id+'-header',instrument:instrument.id,tokens:line})
     }
-    for(const instrument of SOURCE_SAXOPHONES){
-      const label=items.find(t=>new RegExp('^'+instrument.id+'\\s+saxophone$','i').test(t.str.trim())&&t.x+t.w<first[0]+.5*(first[3]-first[1])&&Math.abs(t.y-(first[1]+first[3])/2)<first[3]-first[1])
+    for(const instrument of SOURCE_INSTRUMENTS){
+      const label=items.find(t=>instrument.label.test(t.str.trim())&&t.x+t.w<first[0]+.5*(first[3]-first[1])&&Math.abs(t.y-(first[1]+first[3])/2)<first[3]-first[1])
       if(label)evidence.push({page,kind:'explicit-part-label',instrument:instrument.id,tokens:[label]})
     }
   })
   if(multipleSource||(evidence.length&&otherSource))return {status:'unknown',reason:'multiple-source-instruments',evidence}
-  if(!evidence.length)return {status:'unknown',reason:'no-explicit-saxophone-source'}
+  if(!evidence.length)return {status:'unknown',reason:'no-explicit-instrument-source'}
   if(new Set(evidence.map(item=>item.instrument)).size!==1)return {status:'unknown',reason:'conflicting-source-instruments',evidence}
-  const instrument=SOURCE_SAXOPHONES.find(item=>item.id===evidence[0].instrument)
+  const instrument=SOURCE_INSTRUMENTS.find(item=>item.id===evidence[0].instrument)
   if(parts.length!==1||scoreParts.length!==1)return {status:'unknown',reason:'no-unique-part',evidence}
   const part=parts[0],definition=scoreParts[0]
   if(part.querySelector('attributes > for-part'))return {status:'preserved',reason:'explicit-for-part',evidence}
