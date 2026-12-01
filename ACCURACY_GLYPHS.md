@@ -112,3 +112,35 @@ The full metric receipts remain at `/tmp/tuplet-glyph-run/` for this workspace; 
 ## Remaining limits
 
 One held-out printed font is a useful stress test, not a broad repertoire benchmark. Printed/textual digits can be shape-identical; glyph classification cannot determine their musical role. Synthetic noise does not establish phone-camera, photocopy, handwritten, merged-component or badly fragmented-component performance. The browser parity test verifies classifier execution and numerical agreement, not source-image extraction. Real candidate-crop recall, false tuplet repairs, polyphonic safety and full-score pitch/rhythm fidelity remain unmeasured by this component.
+
+## Development check for crossed threes and sevens
+
+The v26 extractor recovered both parts of a printed 3 or 7 in all 36 representative crops at 150, 200 and 250 DPI with row skew up to 0.3°. It rejected all 54 matching rule-only or two-digit label controls. These crops use the existing Bravura and Leipzig templates and a three-pixel crossing rule. The original reported PDF remains unavailable.
+
+The wider grid also ranges over two rule widths, three vertical crossing positions and seven signed skews up to 1°. Both extractors used the same classifier and fixed staff boxes.
+
+| Printed digit | Extractor | Correct | Abstained | Wrong |
+|---|---|---:|---:|---:|
+| 3 | v25 | 0 | 234 | 18 |
+| 3 | v26 | 196 | 36 | 20 |
+| 7 | v25 | 0 | 252 | 0 |
+| 7 | v26 | 252 | 0 | 0 |
+
+Both extractors read the same 18 isolated pieces of 3 as 9. The v26 extractor also read two split 3 crops as 2 after joining their fragments. Both used a four-pixel rule at 150 DPI, one at −1° skew and one at +1°. A 2 can support a repair only if the existing rhythm and source-position checks also pass. This measurement covers glyph extraction only. Sevens and nines are outside the score repair ratios.
+
+```sh
+git show 9394a42:web/src/py/printed_tuplets.py > /tmp/tuplet-extractor-v25.py
+python bench/stress_tuplet_fragments.py --baseline /tmp/tuplet-extractor-v25.py --out /tmp/tuplet-fragment-grid.json
+python -m unittest discover -s bench -p test_printed_tuplets.py
+```
+
+The grid records raster, model, template and source hashes and every reading. The reported run used NumPy 2.5.5 and OpenCV 5.1.0.
+
+The follow-up guard checks only paired crops that the classifier reads as 2. When the removed rule is taller than the lower fragment and that fragment is at least twice as wide as tall, the surviving ink must include an uninterrupted horizontal foot across at least two thirds of the lower fragment's width. The two wrong 2 readings now abstain. On the same grid, the 3 counts are 196 correct, 38 abstentions and 18 wrong readings. All 252 correct 7 readings and the 36 representative positives and 54 controls are preserved. A true split 2 with the same rule width, resolution and skew still reads as 2.
+
+To compare the guard against the original v26 extractor, use the same grid command with this baseline.
+
+```sh
+git show 56f28f9:web/src/py/printed_tuplets.py > /tmp/tuplet-extractor-v26.py
+python bench/stress_tuplet_fragments.py --baseline /tmp/tuplet-extractor-v26.py --out /tmp/tuplet-fragment-guard-grid.json
+```
