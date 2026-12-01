@@ -43,6 +43,29 @@ def _templates():
     return variants
 
 
+def _confirm_meter(strip, x, expected):
+    """Independently rank the same ink after subtracting its mean brightness."""
+    classes = {}
+    for num, den, template, mask in _templates():
+        start = x - template.shape[1] // 2
+        end = start + template.shape[1]
+        if start < 0 or end > strip.shape[1]:
+            continue
+        score = float(cv2.matchTemplate(strip[:, start:end], template,
+                                       cv2.TM_CCOEFF_NORMED, mask=mask)[0, 0])
+        if np.isfinite(score):
+            key = (num, den)
+            classes[key] = max(classes.get(key, -1), score)
+    if len(classes) < 2:
+        return None
+    first, second = sorted(classes, key=classes.get, reverse=True)[:2]
+    score = classes[first]
+    margin = score - classes[second]
+    if first == expected and score >= .8 and margin >= .04:
+        return score, margin
+    return None
+
+
 def read_meters(image,boxes):
     gray=cv2.cvtColor(image,cv2.COLOR_BGR2GRAY) if image.ndim==3 else image
     found=[]
@@ -71,10 +94,18 @@ def read_meters(image,boxes):
         while best.max()>=.82:
             x=int(best.argmax());which=int(winner[x]);num,den=keys[which]
             ranked=np.sort(values[:,x]);margin=float(ranked[-1]-ranked[-2])
-            if margin>=.04:
-                found.append({'staff':staff_index,'x':round(left+x/scale,2),
+            # Close candidates must win under both methods. Leave weak or
+            # contradictory pixels to the decoder's existing abstention path.
+            centered = None
+            if best[x] >= .85 and .015 <= margin < .04:
+                centered = _confirm_meter(strip, x, (num, den))
+            if margin >= .04 or centered is not None:
+                mark = {'staff':staff_index,'x':round(left+x/scale,2),
                     'numerator':num,'denominator':den,'templateScore':round(float(best[x]),4),
-                    'margin':round(margin,4)})
+                    'margin':round(margin,4)}
+                if centered is not None:
+                    mark.update(centeredScore=round(centered[0], 4), centeredMargin=round(centered[1], 4))
+                found.append(mark)
             best[max(0,x-35):x+36]=0
     return found
 
